@@ -1,0 +1,83 @@
+name: "🎬 ভূতের ভিডিও"
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        type: choice
+        options: [short, long]
+        default: short
+      trigger:
+        description: "auto = ঘড়ি চালিয়েছে (সময় হলে পোস্ট)"
+        type: string
+        default: "manual"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: make-video
+  cancel-in-progress: false
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      KIND: ${{ inputs.kind }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: ffmpeg ও বাংলা ফন্ট
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core libraqm0 > /dev/null
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/bhoot-music
+          key: bhoot-music-v1
+      - name: ভিডিও তৈরি
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          CHANNEL_NAME: ${{ vars.CHANNEL_NAME }}
+        run: python -u -m studio.main --kind "$KIND"
+      - name: ফাইল Releases-এ রাখা
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          D=$(ls -d out/*/ | head -1)
+          TAG="$KIND-$(TZ=Asia/Kolkata date +%Y%m%d-%H%M%S)"
+          echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV
+          cp "${D}video.mp4" "${D}${TAG}.mp4"
+          gh release create "$TAG" --title "$(head -1 ${D}title_description.txt)" --notes-file "${D}title_description.txt" \
+            "${D}${TAG}.mp4" "${D}thumbnail.jpg" "${D}subtitles_bn.srt" "${D}script_bn.txt" \
+            "${D}title_description.txt" "${D}sources.txt"
+      - name: গল্প মনে রাখা
+        run: |
+          git config user.name "suri-bhoot-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add state
+          git commit -qm "আজকের গল্প" || exit 0
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
+      - name: সকাল ৯টা / সন্ধ্যা ৭টা পর্যন্ত অপেক্ষা
+        if: inputs.trigger == 'auto'
+        run: |
+          AT=09:00; [ "$KIND" = "long" ] && AT=19:00
+          W=$(( $(TZ=Asia/Kolkata date -d "today $AT" +%s) - $(date +%s) ))
+          if [ $W -gt 0 ] && [ $W -lt 7200 ]; then sleep $W; fi
+      - name: পোস্ট (links.txt অনুযায়ী)
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+        run: |
+          git pull -q --rebase || true   # অপেক্ষার মধ্যে লিংক বসালে সেটাও ধরা
+          python -u -m studio.publish "$(ls -d out/*/ | head -1)"
