@@ -24,7 +24,7 @@ def write(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def plain(text, mood="mystery", on_screen="", search="dark night street"):
+def plain(text, mood="mystery", on_screen="", search="foggy dark alley night"):
     return {"narration": text, "on_screen": on_screen, "mood": mood, "search_en": search}
 
 

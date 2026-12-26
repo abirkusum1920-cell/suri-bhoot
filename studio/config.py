@@ -13,7 +13,7 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 PEXELS_API_KEY = os.environ.get("PEXELS_API_KEY", "").strip()
 PIXABAY_API_KEY = os.environ.get("PIXABAY_API_KEY", "").strip()
 
-GEMINI_MODELS = ["gemini-flash-latest", "gemini-3.5-flash", "gemini-flash-lite-latest", "gemini-3.5-flash-lite"]
+GEMINI_MODELS = ["gemini-3.5-flash", "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3.5-flash-lite"]
 
 MALE_VOICE = os.environ.get("MALE_VOICE", "").strip() or "Charon"
 VOICES = {"male": [("gemini", MALE_VOICE), ("edge", "bn-IN-BashkarNeural")]}
