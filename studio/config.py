@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
 OUT = ROOT / "out"
 
-CHANNEL_NAME = os.environ.get("CHANNEL_NAME", "").strip() or "সিউড়ির রাত"
+CHANNEL_NAME = os.environ.get("CHANNEL_NAME", "").strip() or "আতঙ্ক"
 CHANNEL_HANDLE = CHANNEL_NAME
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
