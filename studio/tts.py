@@ -71,7 +71,14 @@ def gemini_speak(text, voice_name, path):
                                 "areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse",
                                 "-ar", "44100", "-b:a", "192k", str(path)], check=True)
                 pcm.unlink(missing_ok=True)
-                return duration(path)
+                d = duration(path)
+                if d > len(text.split()) * 0.85 + 8:  # কখনো কণ্ঠ কয়েক মিনিট লম্বা গোলমেলে শব্দ দেয় — বাতিল
+                    last = f"{model}: অস্বাভাবিক লম্বা কণ্ঠ ({d:.0f} সেকেন্ড)"
+                    print(f"  [কণ্ঠ] {last} — আবার চেষ্টা")
+                    if attempt >= 1:
+                        break
+                    continue
+                return d
             last = f"{model}: HTTP {r.status_code} {r.text[:300]}"
             daily = r.status_code == 429 and ("PerDay" in r.text or "per day" in r.text.lower() or "_requests" in r.text)
             if daily:
