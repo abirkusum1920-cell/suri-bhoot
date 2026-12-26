@@ -10,11 +10,13 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import config, facebook, youtube
+import requests
+
+from . import config, facebook, instagram, youtube
 
 
 def links(path=None):
-    out = {"youtube": "", "facebook": ""}
+    out = {"youtube": "", "facebook": "", "facebook_id": "", "instagram": ""}
     p = Path(path or config.ROOT / "links.txt")
     if p.exists():
         for line in p.read_text(encoding="utf-8").splitlines():
@@ -42,8 +44,20 @@ def youtube_matches(link, ch):
     return slug(link) in {ch["id"].lower(), (ch.get("handle") or "").lstrip("@").lower()} - {""}
 
 
-def facebook_matches(link, pg):
-    s = slug(link)
+def resolve(link):
+    """facebook.com/share/... ধরনের ছোট লিংক খুলে আসল ঠিকানা বের করার চেষ্টা।"""
+    if "/share/" not in link:
+        return link
+    try:
+        return requests.get(link, timeout=30, allow_redirects=True).url
+    except requests.RequestException:
+        return link
+
+
+def facebook_matches(link, pg, page_id=""):
+    if page_id and str(pg.get("id", "")) == page_id:
+        return True
+    s = slug(resolve(link))
     ids = {str(pg.get("id", "")), slug(pg.get("link") or ""), (pg.get("username") or "").lower()} - {""}
     # "facebook.com/people/নাম/123..." বা শেষে -123... ধরনের লিংক
     num = re.search(r"(\d{8,})$", s)
@@ -68,14 +82,29 @@ def post_youtube(d, link):
 
 def post_facebook(d, link):
     pg = facebook.page()
-    if not facebook_matches(link, pg):
+    if not facebook_matches(link, pg, links()["facebook_id"]):
         raise facebook.FBError(f"links.txt-এর লিংক আর অনুমতি দেওয়া পেজ \"{pg.get('name')}\" মিলছে না। কিছু পোস্ট হয়নি।")
     facebook.publish(d)
 
 
+def post_instagram(d, link):
+    info = json.loads((d / "info.json").read_text(encoding="utf-8"))
+    if info.get("kind") != "short":
+        print("⏭️ instagram: বড় ভিডিও Instagram-এ যায় না")
+        return
+    ig = instagram.account()
+    if slug(link) != (ig.get("username") or "").lower():
+        raise instagram.IGError(f"links.txt-এর লিংক আর পেজের সাথে জোড়া অ্যাকাউন্ট (@{ig.get('username')}) মিলছে না।")
+    tag, repo = os.environ.get("RELEASE_TAG", ""), os.environ.get("GITHUB_REPOSITORY", "")
+    url = f"https://github.com/{repo}/releases/download/{tag}/{tag}.mp4" if tag and repo else ""
+    res = instagram.post_reel(ig, d / "video.mp4", info["description"][:2200], video_url=url)
+    print("✅ Instagram:", res["url"])
+
+
 def main(folder):
     d, L, failed = Path(folder), links(), []
-    for name, need, fn in (("youtube", "YT_REFRESH_TOKEN", post_youtube), ("facebook", "FB_PAGE_TOKEN", post_facebook)):
+    for name, need, fn in (("youtube", "YT_REFRESH_TOKEN", post_youtube), ("facebook", "FB_PAGE_TOKEN", post_facebook),
+                           ("instagram", "FB_PAGE_TOKEN", post_instagram)):
         if not L[name]:
             print(f"⏭️ {name}: links.txt-এ লিংক নেই — পোস্ট হবে না")
             continue
