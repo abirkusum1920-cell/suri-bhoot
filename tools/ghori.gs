@@ -1,59 +1,37 @@
-// সিউড়ির ভূতের গল্প — ঘড়ি। প্রতি ১০ মিনিটে দেখে, সময় হলে GitHub-কে ভিডিও বানাতে বলে।
+// আতঙ্ক ঘড়ি: সকাল ৯টায় শর্ট, সন্ধ্যে ৭টায় বড় ভিডিও
 const REPO = 'abirkusum1920-cell/suri-bhoot';
-const JOBS = [
-  {key: 'short', wf: 'make-video.yml', at: 7,  inputs: {kind: 'short', trigger: 'auto'}},  // পোস্ট ৯টায়
-  {key: 'long',  wf: 'make-video.yml', at: 17, inputs: {kind: 'long', trigger: 'auto'}},   // পোস্ট ৭টায়
-];
+const P = () => PropertiesService.getScriptProperties();
+const now_ = f => Utilities.formatDate(new Date(), 'Asia/Kolkata', f);
 
-function tick() {
-  const p = PropertiesService.getScriptProperties();
-  const now = new Date();
-  const ymd = Utilities.formatDate(now, 'Asia/Kolkata', 'yyyy-MM-dd');
-  const h = Number(Utilities.formatDate(now, 'Asia/Kolkata', 'H'));
-  const dow = Number(Utilities.formatDate(now, 'Asia/Kolkata', 'u')) % 7; // রবিবার = 0
-  JOBS.forEach(function (j) {
-    let slot;
-    if (j.every) slot = ymd + '#' + Math.floor(h / j.every);
-    else if (h >= j.at && h < j.at + 2 && (j.day === undefined || j.day === dow)) slot = ymd;
-    else return;
-    const k = 'done_' + j.key;
-    if (p.getProperty(k) === slot) return;
-    if (run_(j.wf, j.inputs)) p.setProperty(k, slot);
-  });
+function api_(path, opt) {
+  opt = opt || {};
+  opt.muteHttpExceptions = true;
+  opt.headers = {Authorization: 'Bearer ' + P().getProperty('GH_TOKEN')};
+  return UrlFetchApp.fetch('https://api.github.com/repos/' + REPO + '/actions/workflows/make-video.yml' + path, opt);
 }
 
-function run_(wf, inputs) {
-  const p = PropertiesService.getScriptProperties();
-  const r = UrlFetchApp.fetch('https://api.github.com/repos/' + REPO + '/actions/workflows/' + wf + '/dispatches', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    headers: {Authorization: 'Bearer ' + p.getProperty('GH_TOKEN'), Accept: 'application/vnd.github+json'},
-    payload: JSON.stringify({ref: 'main', inputs: inputs || {}})});
-  const ok = r.getResponseCode() === 204;
-  const t = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd/MM HH:mm');
-  const log = JSON.parse(p.getProperty('log') || '[]');
-  log.unshift(t + ' ' + wf + ' ' + (ok ? '✅' : '❌ ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 120)));
-  p.setProperty('log', JSON.stringify(log.slice(0, 30)));
-  if (!ok && p.getProperty('mailed') !== t.slice(0, 5)) {
-    p.setProperty('mailed', t.slice(0, 5));
-    MailApp.sendEmail(Session.getEffectiveUser().getEmail(), '⚠️ ভূতের গল্প ঘড়ি: GitHub কাজ চালাতে পারেনি',
-      wf + ' চালানো যায়নি (' + r.getResponseCode() + ')। GitHub চাবির মেয়াদ শেষ হতে পারে — Claude-কে জানান।');
+function go_(kind, at) {
+  const h = Number(now_('H')), day = now_('yyyy-MM-dd');
+  if (h < at || h >= at + 2 || P().getProperty(kind) === day) return;
+  const code = api_('/dispatches', {method: 'post', contentType: 'application/json',
+    payload: JSON.stringify({ref: 'main', inputs: {kind: kind, trigger: 'auto'}})}).getResponseCode();
+  if (code < 300) P().setProperty(kind, day);
+  else if (P().getProperty('mail') !== day) {
+    P().setProperty('mail', day);
+    MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'আতঙ্ক ঘড়ি: ভিডিও চালু হয়নি', 'কোড ' + code + '। Claude-কে জানান।');
   }
-  return ok;
+}
+
+function tick() {
+  go_('short', 7);
+  go_('long', 17);
 }
 
 function setup() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  const code = api_('').getResponseCode();
+  if (code !== 200) { Logger.log('❌ চাবিতে সমস্যা: ' + code); return; }
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+  if (Number(now_('H')) >= 17) P().setProperty('long', now_('yyyy-MM-dd'));
   ScriptApp.newTrigger('tick').timeBased().everyMinutes(10).create();
-  Logger.log('✅ ঘড়ি চালু — প্রতি ১০ মিনিটে দেখবে');
-}
-
-function checkToken_() {
-  const r = UrlFetchApp.fetch('https://api.github.com/repos/' + REPO + '/actions/workflows/make-video.yml', {
-    muteHttpExceptions: true,
-    headers: {Authorization: 'Bearer ' + PropertiesService.getScriptProperties().getProperty('GH_TOKEN')}});
-  return r.getResponseCode() === 200;
-}
-
-function test() {
-  Logger.log(checkToken_() ? '✅ GitHub চাবি ঠিক আছে' : '❌ চাবিতে সমস্যা — লগ দেখুন');
+  Logger.log('✅ ঘড়ি চালু');
 }
